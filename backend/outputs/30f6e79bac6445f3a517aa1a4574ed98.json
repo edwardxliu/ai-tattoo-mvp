@@ -1,0 +1,48 @@
+{
+  "generation_id": "30f6e79bac6445f3a517aa1a4574ed98",
+  "image_size": "1536x1024",
+  "answers": {
+    "narrative": "moon\nFollow-up: peace",
+    "symbol": "Staircase",
+    "emotions": "Hope, Softness, Longing",
+    "energy": "Blackwork, but light",
+    "themes": "",
+    "styles": "",
+    "placement": "Upper back",
+    "includeAvoid": "no",
+    "mantra": "nothing",
+    "extra": "no"
+  },
+  "design_summary": {
+    "story": "A quiet ascent toward peace, guided by the moon and held in a feeling of soft hope and longing.",
+    "symbols": [
+      "moon",
+      "staircase"
+    ],
+    "emotionalTone": [
+      "hope",
+      "softness"
+    ],
+    "energy": [
+      "blackwork, but light",
+      "restrained"
+    ],
+    "styleDirection": [
+      "minimal",
+      "fine-line blackwork"
+    ],
+    "placement": "Upper back",
+    "mantra": "nothing",
+    "compositionAdvice": "Keep the staircase gently rising toward the moon so the design feels open, calm, and naturally aligned with the upper back."
+  },
+  "versions": [
+    {
+      "version": 1,
+      "flash_filename": "flash_ebffb370ee03454cb4d665d06bd0b136.png",
+      "mockup_filename": "mockup_577170e277994c019c94a191034e3be0.png",
+      "flash_prompt": "Create one original symbolic tattoo flash design on a clean plain white background.\n\nNarrative layer:\nA quiet ascent toward peace, guided by the moon and held in a feeling of soft hope and longing.\n\nSymbolic layer:\nUse these symbols or symbolic directions: moon, staircase.\n\nEmotional tone layer:\nThe tattoo should carry: hope, softness.\n\nEnergy layer:\nThe design should feel: blackwork, but light, restrained.\n\nVisual style layer:\nUse this visual direction: minimal, fine-line blackwork.\n\nDefault visual direction:\n- Minimal, fine-line, restrained, symbolic tattoo design.\n- Clean readable silhouette with enough negative space to be tattooable.\n- Prefer subtle poetic symbolism over literal illustration.\n- Avoid heavy shading, dense realism, busy detail, thick ornamental decoration, and poster-like composition unless the user explicitly asks for them.\n\nPlacement / body flow layer:\nPlacement: Upper back.\nComposition advice: Keep the staircase gently rising toward the moon so the design feels open, calm, and naturally aligned with the upper back.\nCanvas size: 1536x1024.\n\nInner sentence:\nnothing.\nDo not include the sentence as visible text unless the user explicitly requested text.\n\nFinal refinement:\nnone\n\nInclude / avoid:\nno\n\nExtra personal context:\nno\n\nOutput rules:\n- Create a tattoo flash / stencil reference.\n- Plain white background.\n- No skin, no body, no person, no watermark, no UI.\n- Clear linework, tattooable composition.\n- Minimal fine-line direction by default.\n- Prefer symbolic elegance over literal illustration.",
+      "mockup_prompt": "Create a realistic but tasteful body placement mockup of a tattoo.\n\nTattoo concept:\n- Story: A quiet ascent toward peace, guided by the moon and held in a feeling of soft hope and longing.\n- Symbols: moon, staircase\n- Emotional tone: hope, softness\n- Energy: blackwork, but light, restrained\n- Style: minimal, fine-line blackwork\n- Placement: Upper back\n- Refinement: none\n\nMockup requirements:\n- Use the provided tattoo flash reference image as the exact tattoo design source.\n- Preserve the same core symbols, linework, silhouette, and minimal fine-line style from the reference flash.\n- Show the tattoo placed naturally on the specified body area.\n- Use a clean, neutral, tasteful body crop.\n- Focus on the relevant area only; do not show a full person if unnecessary.\n- Keep the tattoo scale realistic.\n- The tattoo must look like the same design from the reference image, not a new interpretation of the same concept.\n- No watermark, no UI, no text overlays.\n- Keep the overall aesthetic refined and premium.",
+      "revision_note": ""
+    }
+  ]
+}

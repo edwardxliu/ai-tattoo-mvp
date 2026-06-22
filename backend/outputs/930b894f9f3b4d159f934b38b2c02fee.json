@@ -1,0 +1,56 @@
+{
+  "generation_id": "930b894f9f3b4d159f934b38b2c02fee",
+  "image_size": "1536x1024",
+  "answers": {
+    "narrative": "moon\nFollow-up: peace",
+    "symbol": "Match flame",
+    "emotions": "Longing, Resilience, Softness",
+    "energy": "Spiritual & symbolic, Quiet & mysterious",
+    "themes": "",
+    "styles": "",
+    "placement": "Shoulder",
+    "includeAvoid": "no",
+    "mantra": "nothing",
+    "extra": "no"
+  },
+  "design_summary": {
+    "story": "A quiet inner light held beneath a calm, moonlit presence, balancing longing with resilience and peace.",
+    "symbols": [
+      "moon",
+      "match flame"
+    ],
+    "emotionalTone": [
+      "peaceful",
+      "longing"
+    ],
+    "energy": [
+      "spiritual",
+      "mysterious"
+    ],
+    "styleDirection": [
+      "minimal fine-line",
+      "restrained symbolic"
+    ],
+    "placement": "Shoulder",
+    "mantra": "nothing",
+    "compositionAdvice": "Keep the moon and flame small and airy, letting the shoulder curve guide a simple, intimate composition with gentle negative space."
+  },
+  "versions": [
+    {
+      "version": 1,
+      "flash_filename": "flash_8956e69fbd66427da331b45b508b1af3.png",
+      "mockup_filename": "mockup_504288e22f844da2a9e64cf276bbd681.png",
+      "flash_prompt": "Create one original symbolic tattoo flash design on a clean plain white background.\n\nNarrative layer:\nA quiet inner light held beneath a calm, moonlit presence, balancing longing with resilience and peace.\n\nSymbolic layer:\nUse these symbols or symbolic directions: moon, match flame.\n\nEmotional tone layer:\nThe tattoo should carry: peaceful, longing.\n\nEnergy layer:\nThe design should feel: spiritual, mysterious.\n\nVisual style layer:\nUse this visual direction: minimal fine-line, restrained symbolic.\n\nDefault visual direction:\n- Minimal, fine-line, restrained, symbolic tattoo design.\n- Clean readable silhouette with enough negative space to be tattooable.\n- Prefer subtle poetic symbolism over literal illustration.\n- Avoid heavy shading, dense realism, busy detail, thick ornamental decoration, and poster-like composition unless the user explicitly asks for them.\n\nPlacement / body flow layer:\nPlacement: Shoulder.\nComposition advice: Keep the moon and flame small and airy, letting the shoulder curve guide a simple, intimate composition with gentle negative space.\nCanvas size: 1536x1024.\n\nInner sentence:\nnothing.\nDo not include the sentence as visible text unless the user explicitly requested text.\n\nFinal refinement:\nnone\n\nInclude / avoid:\nno\n\nExtra personal context:\nno\n\nOutput rules:\n- Create a tattoo flash / stencil reference.\n- Plain white background.\n- No skin, no body, no person, no watermark, no UI.\n- Clear linework, tattooable composition.\n- Minimal fine-line direction by default.\n- Prefer symbolic elegance over literal illustration.",
+      "mockup_prompt": "Create a realistic but tasteful body placement mockup of a tattoo.\n\nTattoo concept:\n- Story: A quiet inner light held beneath a calm, moonlit presence, balancing longing with resilience and peace.\n- Symbols: moon, match flame\n- Emotional tone: peaceful, longing\n- Energy: spiritual, mysterious\n- Style: minimal fine-line, restrained symbolic\n- Placement: Shoulder\n- Refinement: none\n\nMockup requirements:\n- Use the provided tattoo flash reference image as the exact tattoo design source.\n- Preserve the same core symbols, linework, silhouette, and minimal fine-line style from the reference flash.\n- Show the tattoo placed naturally on the specified body area.\n- Use a clean, neutral, tasteful body crop.\n- Focus on the relevant area only; do not show a full person if unnecessary.\n- Keep the tattoo scale realistic.\n- The tattoo must look like the same design from the reference image, not a new interpretation of the same concept.\n- No watermark, no UI, no text overlays.\n- Keep the overall aesthetic refined and premium.",
+      "revision_note": ""
+    },
+    {
+      "version": 2,
+      "flash_filename": "flash_3e6a08c1c2ea4da28fabc824cc08bde5.png",
+      "mockup_filename": "mockup_c688d409661946afa2c299f3726318f0.png",
+      "flash_prompt": "Revise the provided tattoo flash reference image.\n\nKeep:\n- The same overall symbolic concept.\n- The same minimal, fine-line, restrained tattoo language.\n- The design tattooable, readable, and suitable as a flash / stencil reference.\n- A clean plain white background.\n\nApply this user revision:\n我想增加兔子的元素。\n\nOriginal design direction:\n- Story: A quiet inner light held beneath a calm, moonlit presence, balancing longing with resilience and peace.\n- Symbols: moon, match flame\n- Emotional tone: peaceful, longing\n- Placement: Shoulder\n- Mantra: nothing\n\nPrevious flash prompt:\nCreate one original symbolic tattoo flash design on a clean plain white background.\n\nNarrative layer:\nA quiet inner light held beneath a calm, moonlit presence, balancing longing with resilience and peace.\n\nSymbolic layer:\nUse these symbols or symbolic directions: moon, match flame.\n\nEmotional tone layer:\nThe tattoo should carry: peaceful, longing.\n\nEnergy layer:\nThe design should feel: spiritual, mysterious.\n\nVisual style layer:\nUse this visual direction: minimal fine-line, restrained symbolic.\n\nDefault visual direction:\n- Minimal, fine-line, restrained, symbolic tattoo design.\n- Clean readable silhouette with enough negative space to be tattooable.\n- Prefer subtle poetic symbolism over literal illustration.\n- Avoid heavy shading, dense realism, busy detail, thick ornamental decoration, and poster-like composition unless the user explicitly asks for them.\n\nPlacement / body flow layer:\nPlacement: Shoulder.\nComposition advice: Keep the moon and flame small and airy, letting the shoulder curve guide a simple, intimate composition with gentle negative space.\nCanvas size: 1536x1024.\n\nInner sentence:\nnothing.\nDo not include the sentence as visible text unless the user explicitly requested text.\n\nFinal refinement:\nnone\n\nInclude / avoid:\nno\n\nExtra personal context:\nno\n\nOutput rules:\n- Create a tattoo flash / stencil reference.\n- Plain white background.\n- No skin, no body, no person, no watermark, no UI.\n- Clear linework, tattooable composition.\n- Minimal fine-line direction by default.\n- Prefer symbolic elegance over literal illustration.\n\nOutput rules:\n- Return one revised tattoo flash design.\n- Preserve identity from the reference image while applying the requested change.\n- No skin, no body, no person, no watermark, no UI, no extra captions.\n- Do not add visible words unless the user explicitly asks for text.",
+      "mockup_prompt": "Create a realistic but tasteful body placement mockup of a tattoo.\n\nTattoo concept:\n- Story: A quiet inner light held beneath a calm, moonlit presence, balancing longing with resilience and peace.\n- Symbols: moon, match flame\n- Emotional tone: peaceful, longing\n- Energy: spiritual, mysterious\n- Style: minimal fine-line, restrained symbolic\n- Placement: Shoulder\n- Refinement: 我想增加兔子的元素。\n\nMockup requirements:\n- Use the provided tattoo flash reference image as the exact tattoo design source.\n- Preserve the same core symbols, linework, silhouette, and minimal fine-line style from the reference flash.\n- Show the tattoo placed naturally on the specified body area.\n- Use a clean, neutral, tasteful body crop.\n- Focus on the relevant area only; do not show a full person if unnecessary.\n- Keep the tattoo scale realistic.\n- The tattoo must look like the same design from the reference image, not a new interpretation of the same concept.\n- No watermark, no UI, no text overlays.\n- Keep the overall aesthetic refined and premium.",
+      "revision_note": "我想增加兔子的元素。"
+    }
+  ]
+}

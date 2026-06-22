@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ChevronRight,
@@ -13,47 +13,22 @@ import {
   Sparkles,
   Wand2,
 } from "lucide-react";
-
-type AnswerKey =
-  | "narrative"
-  | "symbol"
-  | "emotions"
-  | "energy"
-  | "themes"
-  | "styles"
-  | "placement"
-  | "includeAvoid"
-  | "mantra"
-  | "extra";
-
-type Question = {
-  id: AnswerKey;
-  title: string;
-  helper: string;
-  placeholder: string;
-  required?: boolean;
-  choices?: string[];
-  multiSelect?: boolean;
-  maxSelections?: number;
-};
-
-type TattooAnswers = Record<AnswerKey, string>;
+import {
+  buildGeneratePayload,
+  buildRevisePayload,
+  initialAnswers,
+  localFallbackPrompt,
+  localFallbackSummary,
+  questions,
+  refinementPresets,
+  shouldRequestFollowUp,
+  splitToList,
+} from "./tattoo-flow";
+import type { AnswerKey, DesignSummary, TattooAnswers } from "./tattoo-flow";
 
 type ChatMessage = {
   role: "assistant" | "user" | "system";
   content: string;
-};
-
-type DesignSummary = {
-  story?: string;
-  symbols?: string[];
-  emotionalTone?: string[];
-  energy?: string[];
-  styleDirection?: string[];
-  placement?: string;
-  mantra?: string;
-  imageSize?: string;
-  compositionAdvice?: string;
 };
 
 type NextQuestionResponse = {
@@ -63,6 +38,8 @@ type NextQuestionResponse = {
 };
 
 type GenerateResponse = {
+  generation_id?: string;
+  version?: number;
   image_size: string;
   design_summary: DesignSummary;
   flash_prompt?: string;
@@ -73,7 +50,8 @@ type GenerateResponse = {
   model?: string;
 };
 
-const questions: Question[] = [
+/* Legacy inline flow moved to ./tattoo-flow.mjs.
+const unusedQuestions = [
   {
     id: "narrative",
     required: true,
@@ -234,6 +212,7 @@ Final refinement: ${refinementNote || "none"}
 
 The result should be a meaningful symbolic tattoo reference, not a body mockup. No skin, no person, no watermark, no UI, no extra captions.`;
 }
+*/
 
 export default function AITattooMvpPage() {
   const [step, setStep] = useState(0);
@@ -241,14 +220,19 @@ export default function AITattooMvpPage() {
   const [draft, setDraft] = useState("");
   const [pendingFollowUp, setPendingFollowUp] = useState<string | null>(null);
   const [followUpFor, setFollowUpFor] = useState<AnswerKey | null>(null);
+  const [followUpCount, setFollowUpCount] = useState(0);
   const [isThinking, setIsThinking] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
+  const [isRevising, setIsRevising] = useState(false);
   const [hasGenerated, setHasGenerated] = useState(false);
+  const [generationId, setGenerationId] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
   const [backendPrompt, setBackendPrompt] = useState("");
   const [designSummary, setDesignSummary] = useState<DesignSummary | null>(null);
   const [selectedChoices, setSelectedChoices] = useState<string[]>([]);
   const [reviewConfirmed, setReviewConfirmed] = useState(false);
   const [refinementNote, setRefinementNote] = useState("");
+  const [revisionNote, setRevisionNote] = useState("");
   const [flashImageUrl, setFlashImageUrl] = useState<string | null>(null);
   const [mockupImageUrl, setMockupImageUrl] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState("");
@@ -278,16 +262,6 @@ ${questions[0].helper}`,
     [answers, backendPrompt, localSummary, refinementNote]
   );
 
-  useEffect(() => {
-    if (!pendingFollowUp && current?.multiSelect) {
-      const existing = splitToList(answers[current.id]);
-      setSelectedChoices(existing);
-      setDraft(existing.join(", "));
-    } else {
-      setSelectedChoices([]);
-    }
-  }, [step, pendingFollowUp]);
-
   const scrollToBottom = () => {
     setTimeout(() => chatEndRef.current?.scrollIntoView({ behavior: "smooth" }), 50);
   };
@@ -316,8 +290,10 @@ ${questions[0].helper}`,
 
   const moveToNextMainQuestion = (nextStep: number) => {
     const nextQuestion = questions[nextStep];
+    const nextSelectedChoices = nextQuestion?.multiSelect ? splitToList(answers[nextQuestion.id]) : [];
     setStep(nextStep);
-    setDraft("");
+    setSelectedChoices(nextSelectedChoices);
+    setDraft(nextSelectedChoices.join(", "));
 
     if (nextQuestion) {
       appendMessages([
@@ -394,7 +370,7 @@ Follow-up: ${finalAnswer}`.trim();
     setAnswers(nextAnswers);
     appendMessages([{ role: "user", content: finalAnswer }]);
 
-    const shouldAskFollowUp = ["narrative", "symbol", "emotions", "mantra"].includes(current.id);
+    const shouldAskFollowUp = shouldRequestFollowUp(current.id, followUpCount);
     if (shouldAskFollowUp) {
       setIsThinking(true);
       try {
@@ -402,6 +378,7 @@ Follow-up: ${finalAnswer}`.trim();
         if (result.should_follow_up && result.follow_up_question) {
           setPendingFollowUp(result.follow_up_question);
           setFollowUpFor(current.id);
+          setFollowUpCount((count) => count + 1);
           appendMessages([
             {
               role: "assistant",
@@ -424,8 +401,11 @@ Follow-up: ${finalAnswer}`.trim();
   const generateFromBackend = async () => {
     setIsGenerating(true);
     setHasGenerated(false);
+    setGenerationId(null);
+    setVersion(0);
     setFlashImageUrl(null);
     setMockupImageUrl(null);
+    setRevisionNote("");
     setErrorMessage("");
 
     try {
@@ -434,7 +414,7 @@ Follow-up: ${finalAnswer}`.trim();
       const res = await fetch(`${apiBaseUrl}/api/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ answers, refinement_note: refinementNote }),
+        body: JSON.stringify(buildGeneratePayload(answers, refinementNote)),
       });
 
       const rawText = await res.text();
@@ -457,6 +437,8 @@ Follow-up: ${finalAnswer}`.trim();
       }
 
       const okData = data as GenerateResponse;
+      setGenerationId(okData.generation_id || null);
+      setVersion(okData.version || 1);
       setFlashImageUrl(okData.flash_image_url || null);
       setMockupImageUrl(okData.mockup_image_url || null);
       setBackendPrompt(okData.flash_prompt || "");
@@ -470,20 +452,71 @@ Follow-up: ${finalAnswer}`.trim();
     }
   };
 
+  const reviseFromBackend = async () => {
+    const finalRevisionNote = revisionNote.trim();
+    if (!generationId || !finalRevisionNote || isGenerating || isRevising) return;
+
+    setIsRevising(true);
+    setErrorMessage("");
+
+    try {
+      const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8000";
+
+      const res = await fetch(`${apiBaseUrl}/api/revise`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(buildRevisePayload(generationId, answers, finalRevisionNote)),
+      });
+
+      const rawText = await res.text();
+      let data: GenerateResponse | { detail?: string } | null = null;
+
+      try {
+        data = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(`Backend returned non-JSON content: ${rawText.slice(0, 300) || "empty response"}`);
+      }
+
+      if (!res.ok) {
+        throw new Error((data as { detail?: string })?.detail || `Request failed: HTTP ${res.status}`);
+      }
+
+      const okData = data as GenerateResponse;
+      setGenerationId(okData.generation_id || generationId);
+      setVersion(okData.version || version + 1);
+      setFlashImageUrl(okData.flash_image_url || null);
+      setMockupImageUrl(okData.mockup_image_url || null);
+      setBackendPrompt(okData.flash_prompt || "");
+      setDesignSummary({ ...(okData.design_summary || {}), imageSize: okData.image_size });
+      setHasGenerated(true);
+      setRevisionNote("");
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(error instanceof Error ? error.message : "Revision failed. Please check the backend service.");
+    } finally {
+      setIsRevising(false);
+    }
+  };
+
   const resetAll = () => {
     setStep(0);
     setAnswers(initialAnswers);
     setDraft("");
     setPendingFollowUp(null);
     setFollowUpFor(null);
+    setFollowUpCount(0);
     setIsThinking(false);
     setIsGenerating(false);
+    setIsRevising(false);
     setHasGenerated(false);
+    setGenerationId(null);
+    setVersion(0);
     setBackendPrompt("");
     setDesignSummary(null);
     setSelectedChoices([]);
     setReviewConfirmed(false);
     setRefinementNote("");
+    setRevisionNote("");
     setFlashImageUrl(null);
     setMockupImageUrl(null);
     setErrorMessage("");
@@ -690,7 +723,7 @@ ${questions[0].helper}`,
                     </div>
                     <button
                       onClick={generateFromBackend}
-                      disabled={isGenerating}
+                      disabled={isGenerating || isRevising}
                       className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-medium text-neutral-950 transition hover:bg-neutral-200 disabled:opacity-60"
                     >
                       <Wand2 className="h-4 w-4" />
@@ -761,7 +794,9 @@ ${questions[0].helper}`,
                   </div>
                   <div>
                     <h2 className="font-semibold">Generated views</h2>
-                    <p className="text-sm text-neutral-400">Tattoo flash + body placement mockup</p>
+                    <p className="text-sm text-neutral-400">
+                      Tattoo flash + body placement mockup{version ? ` · Version ${version}` : ""}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -770,6 +805,35 @@ ${questions[0].helper}`,
                 <ResultCard title="Tattoo Flash" imageUrl={flashImageUrl} isGenerating={isGenerating} placeholder="White-background tattoo reference for the artist." />
                 <ResultCard title="Body Placement Mockup" imageUrl={mockupImageUrl} isGenerating={isGenerating} placeholder="A realistic preview on the intended body area." />
               </div>
+
+              {hasGenerated && generationId && (
+                <div className="mt-4 rounded-3xl border border-white/10 bg-white/[0.03] p-4">
+                  <div className="mb-3">
+                    <h3 className="text-sm font-semibold">Refine this version</h3>
+                    <p className="mt-1 text-xs leading-5 text-neutral-400">
+                      Describe one change. The backend will revise the flash first, then create a matching mockup from that revised flash.
+                    </p>
+                  </div>
+                  <textarea
+                    value={revisionNote}
+                    onChange={(event) => setRevisionNote(event.target.value)}
+                    rows={3}
+                    placeholder="Example: Make the moon smaller, keep the thread delicate, and leave more negative space."
+                    className="min-h-24 w-full resize-none rounded-2xl border border-white/10 bg-black/30 px-4 py-3 text-sm text-white outline-none placeholder:text-neutral-500 focus:border-white/30"
+                  />
+                  <div className="mt-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                    <p className="text-xs text-neutral-500">Creates version {version + 1} from the current tattoo flash.</p>
+                    <button
+                      onClick={() => void reviseFromBackend()}
+                      disabled={!revisionNote.trim() || isGenerating || isRevising}
+                      className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-medium text-neutral-950 transition hover:bg-neutral-200 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                      <Wand2 className="h-4 w-4" />
+                      {isRevising ? "Creating revision..." : "Create new version"}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               <div className="mt-4 rounded-3xl border border-white/10 bg-black/30 p-4">
                 <div className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.2em] text-neutral-500">

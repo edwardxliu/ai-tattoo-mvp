@@ -4,6 +4,7 @@ import os
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException
@@ -19,6 +20,21 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
 TEXT_MODEL = os.getenv("TEXT_MODEL", "gpt-5.4-mini")
 IMAGE_MODEL = os.getenv("IMAGE_MODEL", "gpt-image-2")
 IMAGE_QUALITY = os.getenv("IMAGE_QUALITY", "low")
+
+
+def normalize_api_public_base_url(value: Optional[str]) -> str:
+    raw = (value or "http://localhost:8000").strip().strip("\"'").rstrip("/")
+    if raw.startswith("os.getenv("):
+        raise RuntimeError("API_PUBLIC_BASE_URL must be a URL, not Python code.")
+
+    parsed = urlparse(raw)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        raise RuntimeError("API_PUBLIC_BASE_URL must be an absolute http(s) URL.")
+
+    return raw
+
+
+API_PUBLIC_BASE_URL = normalize_api_public_base_url(os.getenv("API_PUBLIC_BASE_URL"))
 
 if not OPENAI_API_KEY:
     raise RuntimeError("缺少 OPENAI_API_KEY，请在 backend/.env 中配置。")
@@ -55,6 +71,22 @@ class NextQuestionRequest(BaseModel):
 class GenerateRequest(BaseModel):
     answers: Dict[str, str]
     refinement_note: Optional[str] = ""
+
+
+class ReviseRequest(BaseModel):
+    generation_id: str
+    answers: Dict[str, str]
+    revision_note: str
+
+
+DEFAULT_MINIMAL_STYLE = """
+Default visual direction:
+- Minimal, fine-line, restrained, symbolic tattoo design.
+- Clean readable silhouette with enough negative space to be tattooable.
+- Prefer subtle poetic symbolism over literal illustration.
+- Avoid heavy shading, dense realism, busy detail, thick ornamental decoration, and poster-like composition unless the user explicitly asks for them.
+""".strip()
+
 
 def safe_json_loads(text: str) -> Dict[str, Any]:
     try:
@@ -195,6 +227,37 @@ def health():
     return {"status": "ok"}
 
 
+def output_url(filename: str) -> str:
+    return f"{API_PUBLIC_BASE_URL}/outputs/{filename}"
+
+
+def manifest_path(generation_id: str) -> Path:
+    return OUTPUT_DIR / f"{generation_id}.json"
+
+
+def save_manifest(manifest: Dict[str, Any]) -> None:
+    path = manifest_path(manifest["generation_id"])
+    path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def load_manifest(generation_id: str) -> Dict[str, Any]:
+    path = manifest_path(generation_id)
+    if not path.exists():
+        raise HTTPException(status_code=404, detail="Generation not found.")
+
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Generation manifest is unreadable: {exc}")
+
+
+def latest_manifest_version(manifest: Dict[str, Any]) -> Dict[str, Any]:
+    versions = manifest.get("versions") or []
+    if not versions:
+        raise HTTPException(status_code=500, detail="Generation manifest has no versions.")
+    return versions[-1]
+
+
 @app.post("/api/next-question")
 def next_question(req: NextQuestionRequest):
     if req.question_id not in ["narrative", "symbol", "emotions", "mantra"]:
@@ -260,6 +323,8 @@ Avoid wording like "specifications" or "parameters".
 Do not invent traumatic details.
 Do not overcomplicate the tattoo.
 Do not recommend cultural or religious symbols unless the user explicitly asked for them.
+If the user did not ask for a heavier style, interpret the direction as minimal, fine-line, restrained, and symbolic.
+The user's "energy" answer may also contain visual style preferences.
 
 Return strict JSON only:
 {
@@ -323,7 +388,9 @@ Energy layer:
 The design should feel: {energy or answers.get("energy", "not specified")}.
 
 Visual style layer:
-Use this visual direction: {style_direction or answers.get("styles", "fine line, symbolic, minimal")}.
+Use this visual direction: {style_direction or answers.get("styles") or answers.get("energy") or "minimal fine-line, symbolic, restrained"}.
+
+{DEFAULT_MINIMAL_STYLE}
 
 Placement / body flow layer:
 Placement: {summary.get("placement") or answers.get("placement") or "not specified"}.
@@ -348,6 +415,7 @@ Output rules:
 - Plain white background.
 - No skin, no body, no person, no watermark, no UI.
 - Clear linework, tattooable composition.
+- Minimal fine-line direction by default.
 - Prefer symbolic elegance over literal illustration.
 """.strip()
 
@@ -367,18 +435,56 @@ Tattoo concept:
 - Symbols: {symbols or answers.get("symbol", "not specified")}
 - Emotional tone: {emotional_tone or answers.get("emotions", "not specified")}
 - Energy: {energy or answers.get("energy", "not specified")}
-- Style: {style_direction or answers.get("styles", "fine line, symbolic, minimal")}
+- Style: {style_direction or answers.get("styles") or answers.get("energy") or "minimal fine-line, symbolic, restrained"}
 - Placement: {placement}
 - Refinement: {refinement_note or "none"}
 
 Mockup requirements:
+- Use the provided tattoo flash reference image as the exact tattoo design source.
+- Preserve the same core symbols, linework, silhouette, and minimal fine-line style from the reference flash.
 - Show the tattoo placed naturally on the specified body area.
 - Use a clean, neutral, tasteful body crop.
 - Focus on the relevant area only; do not show a full person if unnecessary.
 - Keep the tattoo scale realistic.
-- The tattoo should feel visually consistent with the symbolic concept.
+- The tattoo must look like the same design from the reference image, not a new interpretation of the same concept.
 - No watermark, no UI, no text overlays.
 - Keep the overall aesthetic refined and premium.
+""".strip()
+
+
+def build_flash_revision_prompt(
+    answers: Dict[str, str],
+    summary: Dict[str, Any],
+    previous_flash_prompt: str,
+    revision_note: str,
+) -> str:
+    return f"""
+Revise the provided tattoo flash reference image.
+
+Keep:
+- The same overall symbolic concept.
+- The same minimal, fine-line, restrained tattoo language.
+- The design tattooable, readable, and suitable as a flash / stencil reference.
+- A clean plain white background.
+
+Apply this user revision:
+{revision_note}
+
+Original design direction:
+- Story: {summary.get("story") or answers.get("narrative", "")}
+- Symbols: {", ".join(summary.get("symbols") or []) or answers.get("symbol", "not specified")}
+- Emotional tone: {", ".join(summary.get("emotionalTone") or []) or answers.get("emotions", "not specified")}
+- Placement: {summary.get("placement") or answers.get("placement") or "not specified"}
+- Mantra: {summary.get("mantra") or answers.get("mantra") or "not specified"}
+
+Previous flash prompt:
+{previous_flash_prompt}
+
+Output rules:
+- Return one revised tattoo flash design.
+- Preserve identity from the reference image while applying the requested change.
+- No skin, no body, no person, no watermark, no UI, no extra captions.
+- Do not add visible words unless the user explicitly asks for text.
 """.strip()
 
 # def build_image_prompt(answers: Dict[str, str], summary: Dict[str, Any], image_size: str) -> str:
@@ -432,7 +538,23 @@ Mockup requirements:
 # - If color was not strongly requested, keep the design black and gray or fine-line.
 # """.strip()
 
-def generate_image_to_local(prompt: str, size: str, prefix: str) -> str:
+def save_image_base64_to_local(image_base64: str, prefix: str) -> Dict[str, str]:
+    image_bytes = base64.b64decode(image_base64)
+
+    filename = f"{prefix}_{uuid.uuid4().hex}.png"
+    file_path = OUTPUT_DIR / filename
+
+    with open(file_path, "wb") as f:
+        f.write(image_bytes)
+
+    return {
+        "filename": filename,
+        "file_path": str(file_path),
+        "url": output_url(filename),
+    }
+
+
+def generate_image_to_local(prompt: str, size: str, prefix: str) -> Dict[str, str]:
     result = client.images.generate(
         model=IMAGE_MODEL,
         prompt=prompt,
@@ -447,16 +569,36 @@ def generate_image_to_local(prompt: str, size: str, prefix: str) -> str:
         raise HTTPException(status_code=500, detail="OpenAI 没有返回图片数据。")
 
     image_base64 = result.data[0].b64_json
-    image_bytes = base64.b64decode(image_base64)
+    return save_image_base64_to_local(image_base64, prefix)
 
-    filename = f"{prefix}_{uuid.uuid4().hex}.png"
-    file_path = OUTPUT_DIR / filename
 
-    with open(file_path, "wb") as f:
-        f.write(image_bytes)
+def edit_image_to_local(prompt: str, size: str, prefix: str, reference_paths: List[Path]) -> Dict[str, str]:
+    open_files = []
+    try:
+        for reference_path in reference_paths:
+            if not reference_path.exists():
+                raise HTTPException(status_code=500, detail=f"Reference image missing: {reference_path.name}")
+            open_files.append(open(reference_path, "rb"))
 
-    #return f"http://localhost:8000/outputs/{filename}"
-    return f"{API_PUBLIC_BASE_URL}/outputs/{filename}"
+        result = client.images.edit(
+            model=IMAGE_MODEL,
+            image=open_files,
+            prompt=prompt,
+            size=size,
+            quality=IMAGE_QUALITY,
+            n=1,
+            output_format="png",
+            background="opaque",
+        )
+    finally:
+        for open_file in open_files:
+            open_file.close()
+
+    if not result.data or not result.data[0].b64_json:
+        raise HTTPException(status_code=500, detail="OpenAI 娌℃湁杩斿洖鍥剧墖鏁版嵁銆?")
+
+    image_base64 = result.data[0].b64_json
+    return save_image_base64_to_local(image_base64, prefix)
 
 @app.post("/api/generate")
 def generate_tattoo(req: GenerateRequest):
@@ -482,19 +624,104 @@ def generate_tattoo(req: GenerateRequest):
     mockup_prompt = build_mockup_prompt(answers, design_summary, image_size, refinement_note)
 
     try:
-        flash_image_url = generate_image_to_local(flash_prompt, image_size, "flash")
-        mockup_image_url = generate_image_to_local(mockup_prompt, image_size, "mockup")
+        generation_id = uuid.uuid4().hex
+        flash_image = generate_image_to_local(flash_prompt, image_size, "flash")
+        mockup_image = edit_image_to_local(mockup_prompt, image_size, "mockup", [Path(flash_image["file_path"])])
+
+        version = {
+            "version": 1,
+            "flash_filename": flash_image["filename"],
+            "mockup_filename": mockup_image["filename"],
+            "flash_prompt": flash_prompt,
+            "mockup_prompt": mockup_prompt,
+            "revision_note": refinement_note,
+        }
+        manifest = {
+            "generation_id": generation_id,
+            "image_size": image_size,
+            "answers": answers,
+            "design_summary": design_summary,
+            "versions": [version],
+        }
+        save_manifest(manifest)
 
         return {
+            "generation_id": generation_id,
+            "version": 1,
             "image_size": image_size,
             "design_summary": design_summary,
             "flash_prompt": flash_prompt,
             "mockup_prompt": mockup_prompt,
-            "flash_image_url": flash_image_url,
-            "mockup_image_url": mockup_image_url,
+            "flash_image_url": flash_image["url"],
+            "mockup_image_url": mockup_image["url"],
             "quality": IMAGE_QUALITY,
             "model": IMAGE_MODEL,
         }
 
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.post("/api/revise")
+def revise_tattoo(req: ReviseRequest):
+    revision_note = req.revision_note.strip()
+    if not revision_note:
+        raise HTTPException(status_code=400, detail="Revision note is required.")
+
+    manifest = load_manifest(req.generation_id)
+    current_version = latest_manifest_version(manifest)
+    image_size = manifest.get("image_size") or choose_image_size(req.answers.get("placement", ""))
+    design_summary = manifest.get("design_summary") or {
+        "story": req.answers.get("narrative", ""),
+        "symbols": [req.answers.get("symbol", "")] if req.answers.get("symbol") else [],
+        "emotionalTone": [req.answers.get("emotions", "")] if req.answers.get("emotions") else [],
+        "energy": [req.answers.get("energy", "")] if req.answers.get("energy") else [],
+        "styleDirection": [req.answers.get("styles", "")] if req.answers.get("styles") else [],
+        "placement": req.answers.get("placement", ""),
+        "mantra": req.answers.get("mantra", ""),
+        "compositionAdvice": "Create a symbolic, readable, tattooable composition.",
+    }
+
+    current_flash_path = OUTPUT_DIR / current_version["flash_filename"]
+    flash_prompt = build_flash_revision_prompt(
+        req.answers,
+        design_summary,
+        current_version.get("flash_prompt", ""),
+        revision_note,
+    )
+    mockup_prompt = build_mockup_prompt(req.answers, design_summary, image_size, revision_note)
+
+    try:
+        revised_flash = edit_image_to_local(flash_prompt, image_size, "flash", [current_flash_path])
+        revised_mockup = edit_image_to_local(mockup_prompt, image_size, "mockup", [Path(revised_flash["file_path"])])
+        next_version_number = int(current_version.get("version", len(manifest.get("versions", [])))) + 1
+
+        next_version = {
+            "version": next_version_number,
+            "flash_filename": revised_flash["filename"],
+            "mockup_filename": revised_mockup["filename"],
+            "flash_prompt": flash_prompt,
+            "mockup_prompt": mockup_prompt,
+            "revision_note": revision_note,
+        }
+        manifest.setdefault("versions", []).append(next_version)
+        manifest["answers"] = req.answers
+        save_manifest(manifest)
+
+        return {
+            "generation_id": req.generation_id,
+            "version": next_version_number,
+            "image_size": image_size,
+            "design_summary": design_summary,
+            "flash_prompt": flash_prompt,
+            "mockup_prompt": mockup_prompt,
+            "flash_image_url": revised_flash["url"],
+            "mockup_image_url": revised_mockup["url"],
+            "quality": IMAGE_QUALITY,
+            "model": IMAGE_MODEL,
+        }
+
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
