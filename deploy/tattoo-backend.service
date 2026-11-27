@@ -1,0 +1,23 @@
+[Unit]
+Description=MUSEEN tattoo design API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=museen
+Group=museen
+WorkingDirectory=/opt/museen/backend
+EnvironmentFile=/etc/museen/backend.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/museen/backend/.venv/bin/python -m uvicorn main:app --host 127.0.0.1 --port 8000
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/opt/museen/backend/outputs
+
+[Install]
+WantedBy=multi-user.target

@@ -1,6 +1,8 @@
 import base64
+import inspect
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -37,7 +39,7 @@ def normalize_api_public_base_url(value: Optional[str]) -> str:
 API_PUBLIC_BASE_URL = normalize_api_public_base_url(os.getenv("API_PUBLIC_BASE_URL"))
 
 if not OPENAI_API_KEY:
-    raise RuntimeError("缺少 OPENAI_API_KEY，请在 backend/.env 中配置。")
+    raise RuntimeError("Missing OPENAI_API_KEY. Please set it in backend/.env.")
 
 client = OpenAI(api_key=OPENAI_API_KEY)
 
@@ -52,7 +54,10 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://ai-tattoo-mvp.vercel.app/",
+        "https://ai-tattoo-1sadbcget-edward-lius-projects.vercel.app",
     ],
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -71,6 +76,7 @@ class NextQuestionRequest(BaseModel):
 class GenerateRequest(BaseModel):
     answers: Dict[str, str]
     refinement_note: Optional[str] = ""
+    include_mockup: bool = True
 
 
 class ReviseRequest(BaseModel):
@@ -101,8 +107,8 @@ def safe_json_loads(text: str) -> Dict[str, Any]:
 
 def chat_json(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
     """
-    用 Chat Completions 做轻量 JSON 输出。
-    如果你后面切 Responses API，也可以把这个函数单独替换掉。
+    闁?Chat Completions 闁稿淇烘禍銈夋煂?JSON 閺夊牊鎸搁崵顓㈠Υ?
+    濠碘€冲€归悘澶嬫媴閻樺弶鍊甸梻鍫涘灩閸?Responses API闁挎稑濂旂弧鍐矗椤栨瑤绨伴柟璺猴龚缁绘牗绋夐鍕瘣闁轰焦婢樺畷鐔兼偑椤掍焦绂岄柟骞垮灪鐢偓闁?
     """
     resp = client.chat.completions.create(
         model=TEXT_MODEL,
@@ -117,10 +123,6 @@ def chat_json(system_prompt: str, user_prompt: str) -> Dict[str, Any]:
 
 
 def choose_image_size(placement: Optional[str]) -> str:
-    """
-    按身体部位选择画幅。
-    这些尺寸都满足 gpt-image-2 的常见安全约束。
-    """
     p = (placement or "").lower()
 
     portrait_keywords = [
@@ -132,13 +134,8 @@ def choose_image_size(placement: Optional[str]) -> str:
         "ankle",
         "calf",
         "leg",
-        "小臂",
-        "手臂",
-        "脊柱",
-        "脊背",
-        "肋骨",
-        "脚踝",
-        "小腿",
+        "thigh",
+        "shin",
     ]
 
     landscape_keywords = [
@@ -147,12 +144,7 @@ def choose_image_size(placement: Optional[str]) -> str:
         "back",
         "collarbone",
         "chest",
-        "肩",
-        "肩膀",
-        "上背",
-        "背部",
-        "锁骨",
-        "胸口",
+        "sternum",
     ]
 
     square_keywords = [
@@ -161,11 +153,6 @@ def choose_image_size(placement: Optional[str]) -> str:
         "ear",
         "hand",
         "neck",
-        "手腕",
-        "耳后",
-        "耳朵",
-        "手背",
-        "脖子",
     ]
 
     if any(k in p for k in portrait_keywords):
@@ -182,8 +169,8 @@ def choose_image_size(placement: Optional[str]) -> str:
 
 def fallback_follow_up(question_id: str, answer: str) -> Dict[str, Any]:
     """
-    防止文本模型失败时中断流程。
-    只对核心问题做非常轻量的本地启发式追问。
+    闂傚啫寮堕娑㈠棘閸ャ劍鎷辨俊顖椻偓宕団偓閿嬪緞鏉堫偉袝闁哄啯婀归懙鎴﹀棘椤撶喓銈︾紒瀣儍閳?
+    闁告瑯浜滈顕€寮界粙璺ㄥ闂傚偆鍣ｉ。浠嬪磻濮樿埖濮滈悽顖涚摃娴溿倝鏌岃箛鏇熺暠闁哄牜鍓欏﹢鎾触椤栨艾绲虹€殿喖绻楅幏鐑芥⒒椤旇　鍋?
     """
     short = len(answer.strip()) < 12
 
@@ -554,19 +541,77 @@ def save_image_base64_to_local(image_base64: str, prefix: str) -> Dict[str, str]
     }
 
 
-def generate_image_to_local(prompt: str, size: str, prefix: str) -> Dict[str, str]:
-    result = client.images.generate(
-        model=IMAGE_MODEL,
-        prompt=prompt,
-        size=size,
-        quality=IMAGE_QUALITY,
-        n=1,
-        output_format="png",
-        background="opaque",
+def call_image_method(method: Any, params: Dict[str, Any]) -> Any:
+    signature = inspect.signature(method)
+    accepts_extra_kwargs = any(
+        parameter.kind == inspect.Parameter.VAR_KEYWORD
+        for parameter in signature.parameters.values()
     )
+    if accepts_extra_kwargs:
+        call_params = dict(params)
+    else:
+        call_params = {
+            name: value
+            for name, value in params.items()
+            if name in signature.parameters
+        }
+
+    rejected_params = set()
+    while True:
+        try:
+            return method(**call_params)
+        except Exception as exc:
+            unknown_param = unknown_image_parameter(exc)
+            if (
+                not unknown_param
+                or unknown_param not in call_params
+                or unknown_param in rejected_params
+            ):
+                raise
+
+            rejected_params.add(unknown_param)
+            call_params = {
+                name: value
+                for name, value in call_params.items()
+                if name != unknown_param
+            }
+
+
+def unknown_image_parameter(exc: Exception) -> Optional[str]:
+    body = getattr(exc, "body", None)
+    if isinstance(body, dict):
+        error = body.get("error", body)
+        if isinstance(error, dict):
+            param = error.get("param")
+            code = error.get("code")
+            if code == "unknown_parameter" and isinstance(param, str):
+                return param
+
+            message = str(error.get("message", ""))
+            match = re.search(r"Unknown parameter: ['\"]([^'\"]+)['\"]", message)
+            if match:
+                return match.group(1)
+
+    match = re.search(r"Unknown parameter: ['\"]([^'\"]+)['\"]", str(exc))
+    if match:
+        return match.group(1)
+
+    return None
+
+
+def generate_image_to_local(prompt: str, size: str, prefix: str) -> Dict[str, str]:
+    result = call_image_method(client.images.generate, {
+        "model": IMAGE_MODEL,
+        "prompt": prompt,
+        "size": size,
+        "quality": IMAGE_QUALITY,
+        "n": 1,
+        "output_format": "png",
+        "background": "opaque",
+    })
 
     if not result.data or not result.data[0].b64_json:
-        raise HTTPException(status_code=500, detail="OpenAI 没有返回图片数据。")
+        raise HTTPException(status_code=500, detail="OpenAI did not return image data.")
 
     image_base64 = result.data[0].b64_json
     return save_image_base64_to_local(image_base64, prefix)
@@ -580,26 +625,25 @@ def edit_image_to_local(prompt: str, size: str, prefix: str, reference_paths: Li
                 raise HTTPException(status_code=500, detail=f"Reference image missing: {reference_path.name}")
             open_files.append(open(reference_path, "rb"))
 
-        result = client.images.edit(
-            model=IMAGE_MODEL,
-            image=open_files,
-            prompt=prompt,
-            size=size,
-            quality=IMAGE_QUALITY,
-            n=1,
-            output_format="png",
-            background="opaque",
-        )
+        result = call_image_method(client.images.edit, {
+            "model": IMAGE_MODEL,
+            "image": open_files,
+            "prompt": prompt,
+            "size": size,
+            "quality": IMAGE_QUALITY,
+            "n": 1,
+            "output_format": "png",
+            "background": "opaque",
+        })
     finally:
         for open_file in open_files:
             open_file.close()
 
     if not result.data or not result.data[0].b64_json:
-        raise HTTPException(status_code=500, detail="OpenAI 娌℃湁杩斿洖鍥剧墖鏁版嵁銆?")
+        raise HTTPException(status_code=500, detail="OpenAI did not return edited image data.")
 
     image_base64 = result.data[0].b64_json
     return save_image_base64_to_local(image_base64, prefix)
-
 @app.post("/api/generate")
 def generate_tattoo(req: GenerateRequest):
     answers = req.answers
@@ -626,18 +670,19 @@ def generate_tattoo(req: GenerateRequest):
     try:
         generation_id = uuid.uuid4().hex
         flash_image = generate_image_to_local(flash_prompt, image_size, "flash")
-        mockup_image = edit_image_to_local(mockup_prompt, image_size, "mockup", [Path(flash_image["file_path"])])
+        mockup_image = edit_image_to_local(mockup_prompt, image_size, "mockup", [Path(flash_image["file_path"])]) if req.include_mockup else None
 
         version = {
             "version": 1,
             "flash_filename": flash_image["filename"],
-            "mockup_filename": mockup_image["filename"],
+            "mockup_filename": mockup_image["filename"] if mockup_image else None,
             "flash_prompt": flash_prompt,
             "mockup_prompt": mockup_prompt,
             "revision_note": refinement_note,
         }
         manifest = {
             "generation_id": generation_id,
+            "include_mockup": req.include_mockup,
             "image_size": image_size,
             "answers": answers,
             "design_summary": design_summary,
@@ -652,8 +697,8 @@ def generate_tattoo(req: GenerateRequest):
             "design_summary": design_summary,
             "flash_prompt": flash_prompt,
             "mockup_prompt": mockup_prompt,
-            "flash_image_url": flash_image["url"],
-            "mockup_image_url": mockup_image["url"],
+            "flash_image_url": flash_image["url"] if mockup_image else "/outputs/" + flash_image["filename"],
+            "mockup_image_url": mockup_image["url"] if mockup_image else None,
             "quality": IMAGE_QUALITY,
             "model": IMAGE_MODEL,
         }
@@ -682,6 +727,11 @@ def revise_tattoo(req: ReviseRequest):
         "compositionAdvice": "Create a symbolic, readable, tattooable composition.",
     }
 
+    if not manifest.get("include_mockup", True):
+        try:
+            design_summary = create_design_brief(req.answers, image_size, revision_note)
+        except Exception:
+            design_summary = {**design_summary, "story": req.answers.get("narrative", "")}
     current_flash_path = OUTPUT_DIR / current_version["flash_filename"]
     flash_prompt = build_flash_revision_prompt(
         req.answers,
@@ -693,13 +743,14 @@ def revise_tattoo(req: ReviseRequest):
 
     try:
         revised_flash = edit_image_to_local(flash_prompt, image_size, "flash", [current_flash_path])
-        revised_mockup = edit_image_to_local(mockup_prompt, image_size, "mockup", [Path(revised_flash["file_path"])])
+        revised_mockup = edit_image_to_local(mockup_prompt, image_size, "mockup", [Path(revised_flash["file_path"])]) if manifest.get("include_mockup", True) else None
         next_version_number = int(current_version.get("version", len(manifest.get("versions", [])))) + 1
 
         next_version = {
             "version": next_version_number,
+            "design_summary": design_summary,
             "flash_filename": revised_flash["filename"],
-            "mockup_filename": revised_mockup["filename"],
+            "mockup_filename": revised_mockup["filename"] if revised_mockup else None,
             "flash_prompt": flash_prompt,
             "mockup_prompt": mockup_prompt,
             "revision_note": revision_note,
@@ -715,8 +766,8 @@ def revise_tattoo(req: ReviseRequest):
             "design_summary": design_summary,
             "flash_prompt": flash_prompt,
             "mockup_prompt": mockup_prompt,
-            "flash_image_url": revised_flash["url"],
-            "mockup_image_url": revised_mockup["url"],
+            "flash_image_url": revised_flash["url"] if revised_mockup else "/outputs/" + revised_flash["filename"],
+            "mockup_image_url": revised_mockup["url"] if revised_mockup else None,
             "quality": IMAGE_QUALITY,
             "model": IMAGE_MODEL,
         }
