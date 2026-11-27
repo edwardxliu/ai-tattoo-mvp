@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "AI Tattoo Design",
+  title: "MUSEEN | The Personal Tattoo Journal",
   description: "Discover the symbol behind your story.",
 };
 

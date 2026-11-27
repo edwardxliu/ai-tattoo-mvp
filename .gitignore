@@ -1,0 +1,7 @@
+.env
+.env.*
+!.env.example
+/backend.zip
+/backend/.venv/
+/backend/outputs/
+__pycache__/
