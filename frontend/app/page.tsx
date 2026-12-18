@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Download, Pencil, BookOpen, LockKeyhole, Sparkles } from "lucide-react";
 import { advance, begin, cancelEdit, chapters, edit } from "./book.mjs";
 import type { Book } from "./book.mjs";
+import Home from "./home";
 
 type Screen = "cover" | "book" | "result" | "checkout";
 type Pack = "image" | "complete";
@@ -81,18 +82,23 @@ function Studio({hydrated}: {hydrated:boolean}) {
   }
   function enter() {navigate(images.length?"result":"book");}
   const buttonText = book.editing?"Save changes":book.index===2?"Review my answers":"Next page";
+  if (screen==="cover") {
+    return <Home
+      ready={hydrated}
+      onStart={enter}
+      onCheckout={()=>navigate("checkout")}
+      answered={chapters.filter(c=>book.answers[c.id].trim()).length}
+      artwork={artwork}
+      paid={!!paid}
+      edition={pack==="image"?"Image edition · A$2.90":"Complete edition · A$3.90"}
+    />;
+  }
+
   return <main>
     <header className="mast"><button className="brand" disabled={!!busy} onClick={()=>navigate("cover")} aria-label="MUSEEN home"><i>m.</i> MUSEEN</button>
       <nav><button onClick={()=>navigate("cover")} disabled={!!busy}>Museum</button><button onClick={enter} disabled={!!busy}>Make unique <ArrowUpRight size={14}/></button></nav>
     </header>
     {busy ? <section className="wait"><BookOpen size={35}/><p className="label">MUSEEN / IN THE STUDIO</p><h1 ref={title} tabIndex={-1}>{busy==="revise"?"Reworking your design.":"Drawing your story."}</h1><progress aria-label="Artwork generation in progress"/><p role="status">Your artwork is being generated. Keep this page open.</p></section>
-    : screen==="cover" ? <>
-      <section className="cover"><Image src="/cover.jpg" alt="A fine-line stairway tattoo placed on an upper back" fill priority sizes="100vw"/>
-        <div className="coverCopy"><p className="label">MUSEEN &nbsp; / &nbsp; TATTOO ATELIER</p><h1 ref={title} tabIndex={-1}>Create your<br/><em>own tattoo.</em></h1><p>Your story, in ink. Only three questions.</p><button className="solid" onClick={enter}>{images.length?"Open my design":"Open my sketchbook"} <ArrowRight size={18}/></button></div>
-      </section>
-      <section className="archive"><div className="sectionTitle"><div><p className="label">MY VIBE / SELECTED WORK</p><h2>Flash studies</h2></div><span>Collection No. 01</span></div>
-        <div className="gallery">{studies.map((s,i)=><figure key={s}><Image src={"/study-"+(i+1)+".jpg"} width={480} height={360} alt={s+" tattoo flash"}/><figcaption><small>Fig. 0{i+1}</small>{s}</figcaption></figure>)}</div>
-      </section></>
     : screen==="book" ? <section className="desk">
       <div className="running"><span>MUSEEN / CREATIVE JOURNAL</span><span>{book.page==="review"?"FINAL PROOF":"CHAPTER 0"+(book.index+1)+" / 03"}</span></div>
       <div className="spread">
