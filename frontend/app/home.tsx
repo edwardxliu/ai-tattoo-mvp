@@ -1,6 +1,6 @@
 import Image from "next/image";
 import { CircleChevronRight, CircleX, ShoppingBag, UserRound } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import styles from "./home.module.css";
 
 const studies = [
@@ -43,8 +43,9 @@ const studies = [
 
 type Panel = (typeof studies)[number] | "sketchbook" | "bag";
 type HomeProps = {
+  children: ReactNode;
   ready: boolean;
-  onStart: () => void;
+  onViewDesign: () => void;
   onCheckout: () => void;
   answered: number;
   artwork?: { url: string; version: number };
@@ -61,7 +62,7 @@ function Start({ onClick }: { onClick: () => void }) {
   );
 }
 
-export default function Home({ ready, onStart, onCheckout, answered, artwork, paid, edition }: HomeProps) {
+export default function Home({ ready, onViewDesign, onCheckout, answered, artwork, paid, edition, children }: HomeProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [panel, setPanel] = useState<Panel | null>(null);
   const photo = panel && typeof panel === "object" ? panel : null;
@@ -70,6 +71,14 @@ export default function Home({ ready, onStart, onCheckout, answered, artwork, pa
   function open(detail: Panel) {
     setPanel(detail);
     dialog.current?.showModal();
+  }
+
+  function onStart() {
+    const section = document.getElementById("make-unique");
+    section?.querySelector<HTMLElement>("[data-opener], [data-open=true] h2")?.focus({ preventScroll: true });
+    section?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
   }
 
   return (
@@ -128,6 +137,8 @@ export default function Home({ ready, onStart, onCheckout, answered, artwork, pa
         </div>
       </section>
 
+      {children}
+
       <section id="meet-us" className={styles.meet} aria-label="Meet Us">
         <Image src="/museen/meet-us.webp" width={2800} height={1261} unoptimized
           alt="MUSEEN · Three friends laughing together in the coastal hills" />
@@ -165,7 +176,11 @@ export default function Home({ ready, onStart, onCheckout, answered, artwork, pa
             {panel === "bag" && inBag ? (
               <button onClick={onCheckout}>Demo checkout</button>
             ) : (
-              <button onClick={onStart}>
+              <button onClick={() => {
+                dialog.current?.close();
+                if (artwork) onViewDesign();
+                else onStart();
+              }}>
                 {artwork ? "Open my design" : answered ? "Continue sketchbook" : "Start my sketchbook"}
               </button>
             )}

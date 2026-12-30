@@ -1,11 +1,11 @@
 import Image from "next/image";
-import { animate, motion, useMotionValue, type MotionStyle } from "framer-motion";
+import { animate, motion, useInView, useMotionValue, type MotionStyle } from "framer-motion";
 import { ChevronDown, FileMusic, Mouse, Music2, Volume2, VolumeX } from "lucide-react";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Book } from "./book.mjs";
 import styles from "./sketchbook.module.css";
 
-function BookMusic({ open }: { open: boolean }) {
+function BookMusic({ open, visible }: { open: boolean; visible: boolean }) {
   const player = useRef<HTMLAudioElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [source, setSource] = useState(process.env.NEXT_PUBLIC_BOOK_MUSIC || "");
@@ -23,12 +23,12 @@ function BookMusic({ open }: { open: boolean }) {
 
   useEffect(() => {
     const track = player.current;
-    if (!open || !track || !source) return;
+    if (!open || !visible || !track || !source) return;
     let muted = false;
     try { muted = sessionStorage.getItem("museen:music") === "off"; } catch {}
     if (!muted) play(track);
     return () => track.pause();
-  }, [open, source]);
+  }, [open, visible, source]);
 
   useEffect(() => {
     const track = player.current;
@@ -76,105 +76,107 @@ function BookMusic({ open }: { open: boolean }) {
   );
 }
 
-export default function Sketchbook({ book, children }: { book: Book; children: ReactNode }) {
-  const [open, setOpen] = useState(() => book.index !== 0 || book.editing || !!book.answers.narrative);
+type SketchbookProps = {
+  book: Book;
+  open: boolean;
+  onOpen: () => void;
+  children: ReactNode;
+};
+
+export default function Sketchbook({ book, open, onOpen, children }: SketchbookProps) {
+  const track = useRef<HTMLDivElement>(null);
   const journal = useRef<HTMLElement>(null);
   const progress = useMotionValue(open ? 1 : 0);
-  const target = useRef(0);
+  const visible = useInView(journal, { amount: 0.7 });
 
-  const move = useCallback((destination: number, duration: number) => {
-    target.current = Math.min(1, Math.max(0, destination));
-    progress.stop();
-    animate(progress, target.current, {
-      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : duration,
-      ease: "easeOut",
-      onComplete: () => {
-        if (target.current === 1) setOpen(true);
-      },
-    });
-  }, [progress]);
-
-  useEffect(() => {
-    if (open) {
-      journal.current?.querySelector("h1")?.focus({ preventScroll: true });
-      return;
-    }
+  useLayoutEffect(() => {
+    progress.set(open ? 1 : 0);
+    if (open) return;
+    const section = track.current!;
     const stage = journal.current!;
     const desk = stage.querySelector<HTMLElement>("[data-desk]")!;
-    function fit() {
-      const available = window.innerHeight - stage.getBoundingClientRect().top;
-      stage.style.setProperty("--fit", String(Math.min(1, available / desk.offsetHeight)));
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let destination = 0;
+
+    // The extra height below the sticky cover is the scroll distance for opening it.
+    function sync() {
+      const bounds = section.getBoundingClientRect();
+      const distance = -bounds.top;
+      const travel = bounds.height - stage.getBoundingClientRect().height;
+      // A direct jump to Meet Us should neither start music nor pull the page back.
+      if (distance > travel + stage.clientHeight * 0.3) {
+        progress.stop();
+        destination = -1;
+        return;
+      }
+      // Scroll offsets round to device pixels, but section boundaries may be fractional.
+      const next = distance <= 1 ? 0 : distance >= travel - 1 ? 1 : distance / travel;
+      if (next === destination) return;
+      destination = next;
+      progress.stop();
+      animate(progress, next, {
+        duration: reduced.matches ? 0 : 0.2,
+        ease: "easeOut",
+        onComplete: () => { if (next === 1) onOpen(); },
+      });
     }
-    const size = new ResizeObserver(fit);
+    const size = new ResizeObserver(() => {
+      stage.style.setProperty("--fit", String(Math.min(1, stage.clientHeight / desk.offsetHeight)));
+      sync();
+    });
     size.observe(desk);
-    window.addEventListener("resize", fit);
-    fit();
-    // Accumulate input against the destination, not the still easing cover.
-    function wheel(event: WheelEvent) {
-      if (event.ctrlKey || event.metaKey || !event.deltaY) return;
-      event.preventDefault();
-      const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 360 : 1;
-      const delta = Math.max(-240, Math.min(240, event.deltaY * unit));
-      if (target.current === 1 && delta > 0) return;
-      move(target.current + delta / 900, 0.32);
-    }
-    let lastY: number | undefined;
-    function touchStart(event: TouchEvent) {
-      lastY = event.touches.length === 1 ? event.touches[0].clientY : undefined;
-    }
-    function touchMove(event: TouchEvent) {
-      if (lastY === undefined || event.touches.length !== 1) return;
-      event.preventDefault();
-      const y = event.touches[0].clientY;
-      move(target.current + (lastY - y) / Math.min(360, innerHeight * 0.48), 0.16);
-      lastY = y;
-    }
-    window.addEventListener("wheel", wheel, { passive: false });
-    window.addEventListener("touchstart", touchStart, { passive: true });
-    window.addEventListener("touchmove", touchMove, { passive: false });
+    size.observe(section);
+    window.addEventListener("scroll", sync, { passive: true });
     return () => {
       size.disconnect();
-      window.removeEventListener("resize", fit);
       progress.stop();
-      window.removeEventListener("wheel", wheel);
-      window.removeEventListener("touchstart", touchStart);
-      window.removeEventListener("touchmove", touchMove);
+      window.removeEventListener("scroll", sync);
     };
-  }, [move, open, progress]);
+  }, [open, onOpen, progress]);
+
+  function openCover() {
+    track.current?.scrollIntoView({
+      block: "end",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }
 
   return (
-    <motion.section ref={journal} className={styles.journal} data-journal="" data-open={open}
-      style={{ "--opened": progress } as MotionStyle} aria-label="The personal sketchbook">
-      <div className={styles.landscape} aria-hidden="true" />
-      <div className={styles.desk} data-desk="">
-        <div className={styles.heading}>
-          <div className="running" aria-hidden={!open}>
-            <span>MUSEEN / CREATIVE JOURNAL</span>
-            <span>{book.page === "review" ? "FINAL PROOF" : "CHAPTER 0" + (book.index + 1) + " / 03"}</span>
+    <div id="make-unique" className={styles.track} ref={track}>
+      <motion.section ref={journal} className={styles.journal} data-journal="" data-open={open}
+        style={{ "--opened": progress } as MotionStyle} aria-label="The personal sketchbook">
+        <div className={styles.landscape} aria-hidden="true" />
+        <div className={styles.desk} data-desk="">
+          <div className={styles.heading}>
+            <div className="running" aria-hidden={!open}>
+              <span>MUSEEN / CREATIVE JOURNAL</span>
+              <span>{book.page === "review" ? "FINAL PROOF" : "CHAPTER 0" + (book.index + 1) + " / 03"}</span>
+            </div>
+            <BookMusic open={open} visible={visible} />
           </div>
-          <BookMusic open={open} />
-        </div>
-        <div className={styles.binding}>
-          <div className={"spread " + styles.pages} inert={!open} aria-hidden={!open}>
-            {children}
-            {!open && (
-              <div className={styles.cover} aria-hidden="true">
-                <div className={styles.foil}>
-                  <span>MUSEEN</span>
-                  <Image src="/study-1.jpg" alt="" width={480} height={320} unoptimized />
-                  <div>The Personal<br /><em>Sketchbook</em></div>
+          <div className={styles.binding}>
+            <div className={"spread " + styles.pages} inert={!open} aria-hidden={!open}>
+              {children}
+              {!open && (
+                <div className={styles.cover} aria-hidden="true">
+                  <div className={styles.foil}>
+                    <span>MUSEEN</span>
+                    <Image src="/study-1.jpg" alt="" width={480} height={320} unoptimized />
+                    <div>The Personal<br /><em>Sketchbook</em></div>
+                  </div>
                 </div>
-              </div>
+              )}
+            </div>
+            {!open && (
+              <button type="button" data-opener="" className={styles.opener} onClick={openCover}
+                aria-label="Open sketchbook" title="Open sketchbook">
+                <span><Mouse size={18} strokeWidth={1.6} /> Open sketchbook <ChevronDown size={16} /></span>
+              </button>
             )}
           </div>
-          {!open && (
-            <button type="button" className={styles.opener} onClick={() => move(1, 1.1)}
-              aria-label="Open sketchbook" title="Open sketchbook">
-              <span><Mouse size={18} strokeWidth={1.6} /> Open sketchbook <ChevronDown size={16} /></span>
-            </button>
-          )}
         </div>
-      </div>
-    </motion.section>
+      </motion.section>
+      {!open && <div className={styles.travel} aria-hidden="true" />}
+    </div>
   );
 }

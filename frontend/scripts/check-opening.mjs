@@ -40,7 +40,22 @@ try {
     await page.goto(process.env.TEST_SITE || "http://127.0.0.1:3000");
     const button = name => page.getByRole("button", { name, exact: true });
     await page.locator('main[aria-busy="false"]').waitFor();
-    await button("Let's start").first().click();
+    const aligned = () => page.waitForFunction(() =>
+      Math.abs(document.getElementById("make-unique").getBoundingClientRect().top) <= 1);
+    assert.ok(await page.locator("#museum + #make-unique + #meet-us").count());
+    const position = () => page.locator("[data-journal]").evaluate(el =>
+      Number(el.style.getPropertyValue("--opened")));
+    if (mobile) {
+      await button("Make Unique").click();
+    } else {
+      // Enter directly via document scrolling, without ever clicking a start button.
+      await page.mouse.move(640, 320);
+      await page.mouse.wheel(0, 300);
+      await page.waitForFunction(() => scrollY > 0);
+      assert.equal(await position(), 0);
+      await page.mouse.wheel(0, Math.round((await page.locator("#make-unique").boundingBox()).y));
+    }
+    await aligned();
     const open = button("Open sketchbook");
     await open.waitFor();
     const music = page.locator("audio");
@@ -52,8 +67,6 @@ try {
       });
     }
     await page.waitForFunction(() => document.querySelector("audio").readyState >= 2);
-    const position = () => page.locator("[data-journal]").evaluate(el =>
-      Number(el.style.getPropertyValue("--opened")));
     assert.equal(await position(), 0);
     assert.equal(await button("Next page").count(), 0);
     assert.ok(await music.evaluate(el => el.paused));
@@ -64,7 +77,11 @@ try {
         type, touchPoints: y ? [{ x: 180, y }] : [],
       });
       await send("touchStart", from);
-      await send("touchMove", to);
+      for (let i = 1; i <= 5; i++) {
+        await send("touchMove", from + (to - from) * i / 5);
+        await page.waitForTimeout(35);
+      }
+      await page.waitForTimeout(150); // Lift after coming to rest, without inertial scrolling.
       await send("touchEnd");
       await client.detach();
     };
@@ -75,15 +92,17 @@ try {
       return value > 0.25 && value < 0.8;
     });
     const midway = await position();
+    assert.ok(Math.abs((await page.locator("[data-journal]").boundingBox()).y) <= 1);
     if (mobile) await swipe(360, 465);
     else await page.mouse.wheel(0, -215);
     await page.waitForFunction(previous =>
       Number(document.querySelector("[data-journal]").style.getPropertyValue("--opened")) < previous,
       midway);
     assert.ok(await music.evaluate(el => el.paused));
-    if (mobile) await swipe(640, 120);
-    else for (let i = 0; i < 10; i++) await page.mouse.wheel(0, 120);
+    if (mobile) await swipe(640, 240);
+    else for (let i = 0; i < 7; i++) await page.mouse.wheel(0, 120);
     await button("A fresh start").waitFor();
+    await aligned();
     assert.equal(await position(), 1);
     if (mobile) {
       assert.ok(await music.evaluate(el => el.paused));
@@ -96,6 +115,7 @@ try {
     await button("A fresh start").click();
     await button("Next page").click();
     await button("Botanical").waitFor();
+    await aligned();
     await page.mouse.wheel(0, -220);
     assert.equal(await position(), 1);
     assert.ok(await music.evaluate(el => !el.paused && el.loop));
@@ -103,11 +123,16 @@ try {
     assert.ok(await music.evaluate(el => el.paused));
     await button("Play music").click();
     await button("Pause music").waitFor();
-    const audio = await music.elementHandle();
-    await button("MUSEEN home").click();
-    await page.waitForFunction(el => el.paused, audio);
-    await button("Let's start").first().click();
+    await page.mouse.wheel(0, 1400);
+    await page.waitForFunction(() => document.getElementById("meet-us").getBoundingClientRect().bottom <= innerHeight + 1);
+    await page.waitForFunction(() => document.querySelector("audio").paused);
+    await page.getByRole("link", { name: "MUSEEN home" }).click();
+    await button("My sketchbook").click();
+    await button("Continue sketchbook").click();
+    await page.getByRole("dialog").waitFor({state:"hidden"});
+    await aligned();
     await button("Botanical").waitFor();
+    await button("Pause music").waitFor();
     assert.equal(await open.count(), 0);
     assert.deepEqual(errors, []);
     console.log(mobile ? "Touch" : "Wheel", "opening, reversal, music, subsequent turn and resume passed");

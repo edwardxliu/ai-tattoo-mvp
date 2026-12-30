@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Download, Pencil, BookOpen, LockKeyhole, Sparkles } from "lucide-react";
 import { advance, begin, cancelEdit, chapters, edit } from "./book.mjs";
 import type { Book } from "./book.mjs";
@@ -44,15 +44,26 @@ function Studio({hydrated}: {hydrated:boolean}) {
   const [error,setError] = useState("");
   const [reverse,setReverse] = useState(false);
   const title = useRef<HTMLHeadingElement>(null);
-  const first = useRef(true);
+  const previousView = useRef({ screen, book, busy });
   useEffect(() => {
     if (hydrated) try {sessionStorage.setItem(storage, JSON.stringify(j));} catch { /* Private browsing. */ }
   }, [j,hydrated]);
-  useEffect(() => {
-    if (first.current) {first.current=false; return;}
+  useLayoutEffect(() => {
+    const previous = previousView.current;
+    if (previous.screen === screen && previous.book === book && previous.busy === busy) return;
+    previousView.current = { screen, book, busy };
+    if (previous.screen === "book" && screen === "cover") {
+      document.getElementById("museum")?.scrollIntoView({block:"end"});
+      return;
+    }
     title.current?.focus({preventScroll:true});
-    window.scrollTo({top:0,behavior:"instant"});
-  }, [screen, book.page, book.index, busy]);
+    if (screen === "book" && !busy) {
+      document.getElementById("make-unique")?.scrollIntoView({behavior:"instant"});
+    } else {
+      window.scrollTo({top:0,behavior:"instant"});
+    }
+  }, [screen, book, busy]);
+  const openBook = useCallback(() => setJ(prev => ({...prev, screen:"book"})), []);
   const patch = (fields:Partial<Journey>) => setJ(prev => ({...prev,...fields}));
   function navigate(next: Screen) { if (!lock.current) {setError(""); patch({screen:next});} }
   function setPage(next:Book, backward=false) {
@@ -81,40 +92,49 @@ function Studio({hydrated}: {hydrated:boolean}) {
       link.href=url; link.download="MUSEEN-v"+artwork.version+".png"; link.click(); setTimeout(()=>URL.revokeObjectURL(url),2000);
     } catch {setError("Download failed. Please try again.");}
   }
-  function enter() {navigate(images.length?"result":"book");}
+  function viewDesign() { navigate("result"); }
   const buttonText = book.editing?"Save changes":book.index===2?"Review my answers":"Next page";
-  if (screen==="cover") {
+  if (!busy && (screen==="cover" || screen==="book")) {
     return <Home
       ready={hydrated}
-      onStart={enter}
+      onViewDesign={viewDesign}
       onCheckout={()=>navigate("checkout")}
       answered={chapters.filter(c=>book.answers[c.id].trim()).length}
       artwork={artwork}
       paid={!!paid}
       edition={pack==="image"?"Image edition · A$2.90":"Complete edition · A$3.90"}
-    />;
-  }
-
-  const reading = screen==="book" && !busy;
-  return <main>
-    <header className="mast"><button className="brand" disabled={!!busy} onClick={()=>navigate("cover")} aria-label="MUSEEN home"><i>m.</i> MUSEEN</button>
-      <nav><button onClick={()=>navigate("cover")} disabled={!!busy}>Museum</button><button onClick={enter} disabled={!!busy}>Make unique <ArrowUpRight size={14}/></button></nav>
-    </header>
-    {busy ? <section className="wait"><BookOpen size={35}/><p className="label">MUSEEN / IN THE STUDIO</p><h1 ref={title} tabIndex={-1}>{busy==="revise"?"Reworking your design.":"Drawing your story."}</h1><progress aria-label="Artwork generation in progress"/><p role="status">Your artwork is being generated. Keep this page open.</p></section>
-    : screen==="book" ? <Sketchbook book={book}>
+    >
+      <Sketchbook book={book} open={screen==="book"} onOpen={openBook}>
         <aside className="verso"><p className="label">THE PERSONAL SKETCHBOOK</p><div className="plate"><Image src={"/study-"+(book.index+1)+".jpg"} alt={studies[book.index]+" ink study"} width={480} height={400}/></div><p className="quote">{book.index>0 && book.answers.narrative ? "“"+book.answers.narrative+"”" : "Notes in ink."}</p><span className="folio">MUSEEN &nbsp; / &nbsp; FIG. 0{book.index+1}</span></aside>
         <article key={book.page+book.index} className={"recto "+(reverse?"turnBack":book.index || book.editing || book.page==="review"?"turn":"")}>
           {book.page==="question"?<form onSubmit={e=>{e.preventDefault();setPage(advance(book,draft));}}>
-            <p className="label">0{book.index+1} &nbsp; / &nbsp; {q.label}</p><h1 tabIndex={-1} ref={title}>{q.title}</h1><p>{q.hint}</p>
+            <p className="label">0{book.index+1} &nbsp; / &nbsp; {q.label}</p><h2 tabIndex={-1} ref={title}>{q.title}</h2><p>{q.hint}</p>
             <div className="choices">{q.choices.map(c=><button type="button" aria-pressed={draft===c} key={c} onClick={()=>setDraft(c)}>{c}</button>)}</div>
             <label className="field">{q.label}<textarea value={draft} maxLength={1800} placeholder={q.placeholder} onChange={e=>setDraft(e.target.value)}/></label>
             <div className="actions"><button type="button" className="textbtn" onClick={()=>book.editing?setPage(cancelEdit(book)):book.index?setPage({...book,index:book.index-1},true):navigate("cover")}><ArrowLeft size={16}/>{book.editing?"Cancel":"Back"}</button>
               <button className="solid" disabled={!draft.trim()}>{buttonText}<ArrowRight size={16}/></button></div></form>:
-            <><p className="label">FINAL PROOF</p><h1 tabIndex={-1} ref={title}>Your story,<br/><em>in three answers.</em></h1>
-              <dl className="proof">{chapters.map((c,i)=><div key={c.id}><dt>0{i+1} / {c.label}<button aria-label={"Edit "+c.label} title={"Edit "+c.label} onClick={()=>setPage(edit(book,i),true)}><Pencil size={16}/></button></dt><dd>{book.answers[c.id]}</dd></div>)}</dl>
-              {error&&<p role="alert">{error}</p>}<button className="solid" onClick={()=>generate()}>Confirm &amp; generate <Sparkles size={17}/></button></>}
+            <><p className="label">FINAL PROOF</p><h2 tabIndex={-1} ref={title}>Your story,<br/><em>in three answers.</em></h2>
+              <dl className="proof">{chapters.map((c,i)=><div key={c.id}>
+                <dt>0{i+1} / {c.label}
+                  {!artwork && <button aria-label={"Edit "+c.label} title={"Edit "+c.label} onClick={()=>setPage(edit(book,i),true)}><Pencil size={16}/></button>}
+                </dt>
+                <dd>{book.answers[c.id]}</dd>
+              </div>)}</dl>
+              {error&&<p role="alert">{error}</p>}
+              {artwork
+                ? <button className="solid" onClick={viewDesign}>View my design <ArrowRight size={16}/></button>
+                : <button className="solid" onClick={()=>generate()}>Confirm &amp; generate <Sparkles size={17}/></button>}
+            </>}
         </article>
-      </Sketchbook> :
+      </Sketchbook>
+    </Home>;
+  }
+
+  return <main>
+    <header className="mast"><button className="brand" disabled={!!busy} onClick={()=>navigate("cover")} aria-label="MUSEEN home"><i>m.</i> MUSEEN</button>
+      <nav><button onClick={()=>navigate("cover")} disabled={!!busy}>Museum</button><button onClick={viewDesign} disabled={!!busy}>Make unique <ArrowUpRight size={14}/></button></nav>
+    </header>
+    {busy ? <section className="wait"><BookOpen size={35}/><p className="label">MUSEEN / IN THE STUDIO</p><h1 ref={title} tabIndex={-1}>{busy==="revise"?"Reworking your design.":"Drawing your story."}</h1><progress aria-label="Artwork generation in progress"/><p role="status">Your artwork is being generated. Keep this page open.</p></section> :
       <section className="desk"><div className="running"><span>MUSEEN / PERSONAL EDITION</span><span>{paid?"STUDIO":"PREVIEW"}</span></div>
       <div className="result"><figure className="art"><img src={artwork.url} alt={"Your tattoo, version "+artwork.version}/>{!paid&&<span className="stamp">MUSEEN / PREVIEW</span>}<figcaption>PLATE 0{artwork.version} &nbsp; · &nbsp; {book.answers.placement}</figcaption></figure>
       <article><p className="label">{screen==="checkout"?"DEMO CHECKOUT":paid?"YOUR CREATIVE STUDIO":"YOUR RESTRICTED PREVIEW"}</p><h1 ref={title} tabIndex={-1}>{screen==="checkout"?"Review your order.":paid?"Your ink.":"A first look."}</h1>
@@ -127,7 +147,7 @@ function Studio({hydrated}: {hydrated:boolean}) {
         {paid==="complete"&&<><details><summary>Your creative story</summary><p>{artwork.story}</p></details><TryOn key={artwork.url} url={artwork.url}/></>}
       </>}{error&&<p role="alert">{error}</p>}</article></div>
       <button className="textbtn restart" onClick={()=>{if(window.confirm("Start a new sketchbook? This will clear this session's design and demo purchase.")){setJ(blank());setDraft("");setRevision("");setError("");setPack("image");}}}>Start another sketchbook <ArrowUpRight size={15}/></button></section>}
-    {!reading && <footer><b>MUSEEN</b><span>The personal tattoo journal</span></footer>}
+    <footer><b>MUSEEN</b><span>The personal tattoo journal</span></footer>
   </main>;
 }
 

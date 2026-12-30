@@ -1,3 +1,14 @@
+.track {
+  color: var(--ink);
+  font: 16px/1.5 Arial, Helvetica, sans-serif;
+  overflow-anchor: none;
+}
+
+.travel { height: min(900px, 110svh); }
+@media (pointer: coarse) {
+  .travel { height: min(360px, 48svh); }
+}
+
 .journal {
   --closed: calc(1 - var(--opened));
   --leaf: calc(var(--opened) * -180deg);
@@ -5,7 +16,7 @@
   --cloth: #163d36;
   --gold: #f1d69c;
   position: relative;
-  flex: 1;
+  min-height: 100dvh;
   display: grid;
   place-items: center;
   overflow: clip;
@@ -92,13 +103,19 @@
   transform: rotateY(calc(180deg + var(--leaf)));
 }
 
-.journal[data-open="false"] { touch-action: pinch-zoom; }
+.journal[data-open="false"] {
+  position: sticky;
+  top: 0;
+  height: 100dvh;
+  grid-template-rows: 100%;
+}
 .journal[data-open="false"] .desk {
-  transform-origin: top center;
-  transform: scale(calc(var(--fit, 1) * var(--closed) + var(--opened)));
+  transform: translateY(calc(50% * (1 - var(--fit, 1)) * var(--opened)))
+    scale(calc(var(--fit, 1) * var(--closed) + var(--opened)));
 }
 .journal[data-open="false"] .heading { opacity: 1; }
 .journal[data-open="false"] .heading :global(.running) { visibility: hidden; }
+.journal[data-open="false"] :global(.proof) { max-height: 260px; overflow: hidden; }
 .journal[data-open="false"] .pages :global(.recto)::after {
   content: "";
   position: absolute;
