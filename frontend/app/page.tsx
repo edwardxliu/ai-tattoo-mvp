@@ -6,6 +6,7 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, Check, Download, Pencil, BookOpen,
 import { advance, begin, cancelEdit, chapters, edit } from "./book.mjs";
 import type { Book } from "./book.mjs";
 import Home from "./home";
+import Sketchbook from "./sketchbook";
 
 type Screen = "cover" | "book" | "result" | "checkout";
 type Pack = "image" | "complete";
@@ -94,16 +95,15 @@ function Studio({hydrated}: {hydrated:boolean}) {
     />;
   }
 
+  const reading = screen==="book" && !busy;
   return <main>
     <header className="mast"><button className="brand" disabled={!!busy} onClick={()=>navigate("cover")} aria-label="MUSEEN home"><i>m.</i> MUSEEN</button>
       <nav><button onClick={()=>navigate("cover")} disabled={!!busy}>Museum</button><button onClick={enter} disabled={!!busy}>Make unique <ArrowUpRight size={14}/></button></nav>
     </header>
     {busy ? <section className="wait"><BookOpen size={35}/><p className="label">MUSEEN / IN THE STUDIO</p><h1 ref={title} tabIndex={-1}>{busy==="revise"?"Reworking your design.":"Drawing your story."}</h1><progress aria-label="Artwork generation in progress"/><p role="status">Your artwork is being generated. Keep this page open.</p></section>
-    : screen==="book" ? <section className="desk">
-      <div className="running"><span>MUSEEN / CREATIVE JOURNAL</span><span>{book.page==="review"?"FINAL PROOF":"CHAPTER 0"+(book.index+1)+" / 03"}</span></div>
-      <div className="spread">
+    : screen==="book" ? <Sketchbook book={book}>
         <aside className="verso"><p className="label">THE PERSONAL SKETCHBOOK</p><div className="plate"><Image src={"/study-"+(book.index+1)+".jpg"} alt={studies[book.index]+" ink study"} width={480} height={400}/></div><p className="quote">{book.index>0 && book.answers.narrative ? "“"+book.answers.narrative+"”" : "Notes in ink."}</p><span className="folio">MUSEEN &nbsp; / &nbsp; FIG. 0{book.index+1}</span></aside>
-        <article key={book.page+book.index} className={"recto "+(reverse?"turnBack":"turn")}>
+        <article key={book.page+book.index} className={"recto "+(reverse?"turnBack":book.index || book.editing || book.page==="review"?"turn":"")}>
           {book.page==="question"?<form onSubmit={e=>{e.preventDefault();setPage(advance(book,draft));}}>
             <p className="label">0{book.index+1} &nbsp; / &nbsp; {q.label}</p><h1 tabIndex={-1} ref={title}>{q.title}</h1><p>{q.hint}</p>
             <div className="choices">{q.choices.map(c=><button type="button" aria-pressed={draft===c} key={c} onClick={()=>setDraft(c)}>{c}</button>)}</div>
@@ -114,7 +114,7 @@ function Studio({hydrated}: {hydrated:boolean}) {
               <dl className="proof">{chapters.map((c,i)=><div key={c.id}><dt>0{i+1} / {c.label}<button aria-label={"Edit "+c.label} title={"Edit "+c.label} onClick={()=>setPage(edit(book,i),true)}><Pencil size={16}/></button></dt><dd>{book.answers[c.id]}</dd></div>)}</dl>
               {error&&<p role="alert">{error}</p>}<button className="solid" onClick={()=>generate()}>Confirm &amp; generate <Sparkles size={17}/></button></>}
         </article>
-      </div></section> :
+      </Sketchbook> :
       <section className="desk"><div className="running"><span>MUSEEN / PERSONAL EDITION</span><span>{paid?"STUDIO":"PREVIEW"}</span></div>
       <div className="result"><figure className="art"><img src={artwork.url} alt={"Your tattoo, version "+artwork.version}/>{!paid&&<span className="stamp">MUSEEN / PREVIEW</span>}<figcaption>PLATE 0{artwork.version} &nbsp; · &nbsp; {book.answers.placement}</figcaption></figure>
       <article><p className="label">{screen==="checkout"?"DEMO CHECKOUT":paid?"YOUR CREATIVE STUDIO":"YOUR RESTRICTED PREVIEW"}</p><h1 ref={title} tabIndex={-1}>{screen==="checkout"?"Review your order.":paid?"Your ink.":"A first look."}</h1>
@@ -127,7 +127,7 @@ function Studio({hydrated}: {hydrated:boolean}) {
         {paid==="complete"&&<><details><summary>Your creative story</summary><p>{artwork.story}</p></details><TryOn key={artwork.url} url={artwork.url}/></>}
       </>}{error&&<p role="alert">{error}</p>}</article></div>
       <button className="textbtn restart" onClick={()=>{if(window.confirm("Start a new sketchbook? This will clear this session's design and demo purchase.")){setJ(blank());setDraft("");setRevision("");setError("");setPack("image");}}}>Start another sketchbook <ArrowUpRight size={15}/></button></section>}
-    <footer><b>MUSEEN</b><span>The personal tattoo journal</span></footer>
+    {!reading && <footer><b>MUSEEN</b><span>The personal tattoo journal</span></footer>}
   </main>;
 }
 

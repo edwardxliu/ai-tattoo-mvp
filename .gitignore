@@ -5,3 +5,5 @@
 /backend/.venv/
 /backend/outputs/
 __pycache__/
+*.ai
+*.zip

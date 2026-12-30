@@ -1,0 +1,210 @@
+.journal {
+  --closed: calc(1 - var(--opened));
+  --leaf: calc(var(--opened) * -180deg);
+  --page: #fffcf4;
+  --cloth: #163d36;
+  --gold: #f1d69c;
+  position: relative;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  overflow: clip;
+  isolation: isolate;
+  background: #ebe8de;
+}
+
+.journal::before, .landscape {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: center / 100% 100% no-repeat url("/museen/lakeside.webp");
+}
+
+.journal::before {
+  opacity: calc(0.15 * var(--closed));
+  filter: grayscale(0.8);
+}
+
+/* Both halves follow the same live value as the hinge, including on reversal. */
+.landscape {
+  clip-path: inset(0 calc(40% * var(--closed)));
+  opacity: min(1, calc(var(--opened) * 3));
+}
+
+.desk {
+  position: relative;
+  width: min(82%, 1000px);
+  padding: 32px 0 86px;
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #1e302a;
+  min-height: 52px;
+  opacity: max(0, calc(5 * var(--opened) - 4));
+}
+
+.heading :global(.running) {
+  flex: 1;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0;
+  text-shadow: 0 0 3px var(--page), 0 0 6px var(--page);
+}
+.sound {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: #fffdf0ba;
+}
+.sound:hover { background: var(--page); }
+
+.binding { position: relative; }
+.pages {
+  position: relative;
+  background: none;
+  box-shadow: none;
+  perspective: 2400px;
+  --width: calc(1 - 0.22 * var(--closed));
+  transform: translateX(calc(-25% * var(--closed) * var(--width))) scaleX(var(--width));
+}
+
+.pages :global(.recto), .pages :global(.verso) {
+  box-shadow: 0 2px #cfc8b9, 0 4px var(--page), 0 5px #cbc6b8, 0 7px var(--page),
+    0 10px var(--cloth), 1px 15px 16px -5px #17292155, 1px 30px 38px -12px #18261e63;
+}
+.pages :global(.recto) {
+  position: relative;
+  background: linear-gradient(to right, #392d1c17, transparent 5%), var(--page);
+  border-radius: 0 4px 5px 0;
+}
+.pages :global(.verso) {
+  z-index: 1;
+  border-radius: 5px 0 0 5px;
+  background: linear-gradient(to left, #392d1c17, transparent 5%), #e8ebdf;
+  transform-origin: right;
+  backface-visibility: hidden;
+  transform: rotateY(calc(180deg + var(--leaf)));
+}
+
+.journal[data-open="false"] { touch-action: pinch-zoom; }
+.journal[data-open="false"] .desk {
+  transform-origin: top center;
+  transform: scale(calc(var(--fit, 1) * var(--closed) + var(--opened)));
+}
+.journal[data-open="false"] .heading { opacity: 1; }
+.journal[data-open="false"] .heading :global(.running) { visibility: hidden; }
+.journal[data-open="false"] .pages :global(.recto)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: #392c20;
+  opacity: calc(0.32 * var(--closed));
+}
+
+.cover {
+  position: absolute;
+  inset: -5px -5px -3px 50%;
+  transform-origin: left;
+  transform: rotateY(var(--leaf));
+  backface-visibility: hidden;
+  border-radius: 5px 8px 8px 5px;
+  background-color: var(--cloth);
+  background-image:
+    linear-gradient(90deg, #001e1cd4, #faf4ba21 1%, transparent 3%, #03120f70 5%, #ffffff16 5.6%, transparent 7%),
+    repeating-linear-gradient(85deg, transparent 0 1px, #e7ede606 1px 2px),
+    repeating-linear-gradient(5deg, #081e1a26 0 1px, transparent 1px 3px),
+    linear-gradient(140deg, #ffffff0c, #030e0e29);
+  box-shadow: inset 1px 2px 2px #ffffff2b, inset -2px -3px 4px #08191399,
+    0 2px 5px #061b1659, 2px 9px 18px #14171047;
+  overflow: hidden;
+}
+
+.foil {
+  position: absolute;
+  inset: 5.5% 6.5% 5.5% 10%;
+  border: 1px solid #e9cf97a3;
+  outline: 1px solid #e9cf9761;
+  outline-offset: 5px;
+  text-align: center;
+  color: var(--gold);
+  display: grid;
+  grid-template-rows: 17% 54% 29%;
+  align-items: center;
+  justify-items: center;
+  font: 36px/1.08 Georgia, serif;
+  text-shadow: 0 2px 1px #031d15;
+}
+
+.foil > span { font: 600 14px/1 Outfit, sans-serif; }
+.foil img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  transform: scale(1.35, 1.14);
+  filter: grayscale(1) contrast(1.1) invert(1) brightness(3.2) sepia(1) saturate(1.9);
+  mix-blend-mode: screen;
+}
+.foil em { font-size: 1.2em; }
+.foil > div { margin-bottom: 18px; }
+
+.opener {
+  position: absolute;
+  inset: 0 0 -82px;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.opener span {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 18px;
+  margin-bottom: 10px;
+  border-radius: 30px;
+  background: #fffcf1ec;
+  color: #21352e;
+  font: 15px/1.3 Outfit, Arial, sans-serif;
+  box-shadow: 0 2px 12px #21352e16;
+}
+.opener:hover span { background: white; }
+.opener:focus-visible { outline: none; }
+.opener:focus-visible span { outline: 2px solid var(--cloth); outline-offset: 3px; }
+
+@media (max-width: 1040px) {
+  .desk { width: 90%; }
+  .pages { transform: translateX(calc(-25% * var(--closed))); }
+  .foil { font-size: 32px; }
+}
+@media (max-width: 760px) {
+  .foil { font-size: 28px; }
+  .desk { padding-block: 6px 84px; }
+  .heading { gap: 6px; }
+  .heading :global(.running) { font-size: 10px; }
+}
+@media (max-width: 590px) {
+  .journal::before, .landscape { background-size: auto 100%; background-position: 14% center; }
+  .landscape { clip-path: inset(0 calc(50% * var(--closed))); }
+  .desk { width: min(89%, 400px); }
+  .pages { transform: none; }
+  .cover { left: 0; }
+  .opener { bottom: -76px; }
+  .foil { font-size: 30px; }
+  .heading :global(.running) { font-size: 9px; }
+  .heading :global(.running) span:last-child { white-space: nowrap; }
+}
+@media (max-height: 760px) {
+  .desk { padding-block: 0 78px; }
+  .heading { min-height: 46px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pages :global(.verso), .cover { transform: none; }
+  .cover { opacity: var(--closed); }
+  .pages :global(.verso) { opacity: var(--opened); }
+  .landscape { clip-path: none; opacity: var(--opened); }
+}
